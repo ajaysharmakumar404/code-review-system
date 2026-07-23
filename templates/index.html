@@ -71,65 +71,284 @@ button:hover {
      transform: scale(1.05);
     transition: 0.2s;
 }
+.metrics-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    margin-bottom: 20px;
+}
+
+.metrics-table td {
+    border: 1px solid #ddd;
+    padding: 10px;
+}
+
+.metrics-table tr:nth-child(even) {
+    background: #f7f7f7;
+}
+
+.metrics-table tr:hover {
+    background: #eef5ff;
+}
 </style>
 </head>
 <body>
 <div class="container">
-<h2>🚀 Code Review System</h2>
 
-<form id="uploadForm" class="upload-box">
+    <h2>Code Review System</h2>
 
-    <button type="submit">Analyze</button>
+    <p style="text-align:center; color:#555;">
+        Upload a Python (.py) file to analyze code quality, bugs, code smells,
+        complexity, style issues, and improvement suggestions.
+    </p>
 
-    <input type="file" name="file" required>
+    <form id="uploadForm" class="upload-box">
 
-</form>
+        <label for="fileUpload"><b>Select Python File</b></label>
 
-<div id="result">Waiting for result...</div>
+        <input
+            id="fileUpload"
+            type="file"
+            name="file"
+            accept=".py"
+            required
+        >
+
+        <small style="color:gray;">
+            Supported format: .py
+        </small>
+
+        <button type="submit">
+            🔍 Analyze Code
+        </button>
+
+    </form>
+
+    <!-- Loading Indicator -->
+    <div id="loading" style="display:none; text-align:center; margin-top:20px;">
+
+        <h3 style="color:#2c3e50;">
+            ⏳ Analyzing your code...
+        </h3>
+
+        <p>Please wait while the analyzer processes your file.</p>
+
+    </div>
+
+    <!-- Results -->
+    <div id="result" style="margin-top:25px;">
+
+        <p style="text-align:center; color:#777;">
+            Upload a Python file and click
+            <b>Analyze Code</b> to see the report.
+        </p>
+
+    </div>
+
 </div>
 <script>
 document.getElementById("uploadForm").addEventListener("submit", function(e) {
+
     e.preventDefault();
 
     let formData = new FormData();
     let fileInput = document.querySelector("input[type=file]");
+
+    if (fileInput.files.length === 0) {
+        alert("Please choose a Python file.");
+        return;
+    }
+
     formData.append("file", fileInput.files[0]);
+    document.getElementById("loading").style.display = "block";
+    document.getElementById("result").innerHTML = "";
 
     fetch("/analyze", {
         method: "POST",
         body: formData
     })
-    .then(response => response.json())
+    .then(response => {
+
+    if (!response.ok) {
+        throw new Error("Server Error");
+    }
+
+    return response.json();
+
+})
     .then(data => {
+        console.log(data);
+        document.getElementById("loading").style.display = "none";
+
+        // -------------------------
+        // Error Handling
+        // -------------------------
+        if (data.error) {
+            
+
+            document.getElementById("result").innerHTML = `
+                <h3 style="color:red;">${data.error}</h3>
+                <p>${data.message || ""}</p>
+                <p><b>Line:</b> ${data.line || "-"}</p>
+            `;
+
+            return;
+        }
+
+        let report = data.report;
 
         let html = `
-        <h3>📊 Report</h3>
-        <ul>
-            <li>Lines: ${data.report.lines}</li>
-            <li>Functions: ${data.report.functions}</li>
-            <li>Complexity: ${data.report.complexity}</li>
-            <li>Tokens: ${data.report.tokens}</li>
-        </ul>
+
+        <h2 style="text-align:center;color:#2c3e50;">
+            ✅ Analysis Completed
+        </h2>
+
+        <p style="text-align:center;color:green;">
+            File analyzed successfully.
+        </p>
+
+        <hr>
+
+        <h3>📊 Code Metrics</h3>
+
+<table class="metrics-table">
+    <tr>
+        <td><b>Lines</b></td>
+        <td>${report.lines}</td>
+    </tr>
+
+    <tr>
+        <td><b>Blank Lines</b></td>
+        <td>${report.blank_lines}</td>
+    </tr>
+
+    <tr>
+        <td><b>Comment Lines</b></td>
+        <td>${report.comments}</td>
+    </tr>
+
+    <tr>
+        <td><b>Functions</b></td>
+        <td>${report.functions}</td>
+    </tr>
+
+    <tr>
+        <td><b>Classes</b></td>
+        <td>${report.classes}</td>
+    </tr>
+
+    <tr>
+        <td><b>Methods</b></td>
+        <td>${report.methods}</td>
+    </tr>
+
+    <tr>
+        <td><b>Tokens</b></td>
+        <td>${report.tokens}</td>
+    </tr>
+
+    <tr>
+        <td><b>Cyclomatic Complexity</b></td>
+        <td>${report.cyclomatic_complexity}</td>
+    </tr>
+
+    <tr>
+        <td><b>Average Function Length</b></td>
+        <td>${report.average_function_length}</td>
+    </tr>
+
+    <tr>
+        <td><b>Average Parameters</b></td>
+        <td>${report.average_parameters}</td>
+    </tr>
+
+    <tr>
+        <td><b>Comment Ratio</b></td>
+        <td>${report.comment_ratio}%</td>
+    </tr>
+
+    <tr>
+        <td><b>Blank Line Ratio</b></td>
+        <td>${report.blank_line_ratio}%</td>
+    </tr>
+
+    <tr>
+        <td><b>Docstring Coverage</b></td>
+        <td>${report.docstring_coverage}%</td>
+    </tr>
+</table>
 
         <h3>🐞 Bugs</h3>
-        <ul>${data.bugs.map(b => `<li>${b}</li>`).join("")}</ul>
 
-        <h3>⚠️ Smells</h3>
-        <ul>${data.smells.map(s => `<li>${s}</li>`).join("")}</ul>
+        <ul>
+            ${
+                data.bugs.length
+                ? data.bugs.map(b => `
+                    <li>
+                        <b>${b.rule}</b><br>
+                        Severity: ${b.severity}<br>
+                        Line: ${b.line}<br>
+                        ${b.message}<br>
+                        <i>Suggestion:</i> ${b.suggestion}
+                    </li>
+                `).join("")
+                : "<li>No bugs detected.</li>"
+            }
+        </ul>
+
+        <h3>⚠️ Code Smells</h3>
+
+        <ul>
+            ${
+                data.smells.length
+                ? data.smells.map(s => `
+                    <li>
+                        <b>${s.rule}</b><br>
+                        Severity: ${s.severity}<br>
+                        Line: ${s.line}<br>
+                        ${s.message}<br>
+                        <i>Suggestion:</i> ${s.suggestion}
+                    </li>
+                `).join("")
+                : "<li>No code smells detected.</li>"
+            }
+        </ul>
 
         <h3>💡 Suggestions</h3>
-        <ul>${data.suggestions.map(s => `<li>${s}</li>`).join("")}</ul>
 
-        <h3>🎨 Style Errors (${data.style.total_errors})</h3>
-        <ul>${data.style.details.map(d => `<li>${d}</li>`).join("")}</ul>
+        <ul>
+            ${
+                data.suggestions.length
+                ? data.suggestions.map(s => `<li>${s}</li>`).join("")
+                : "<li>No suggestions.</li>"
+            }
+        </ul>
+
+        <h3>✅ Style Errors (${data.style.total_errors})</h3>
+
+        <ul>
+            ${
+                data.style.details.length
+                ? data.style.details.map(d => `<li>${d}</li>`).join("")
+                : "<li>No style violations.</li>"
+            }
+        </ul>
+
         `;
 
         document.getElementById("result").innerHTML = html;
+
     })
     .catch(error => {
+
         console.error(error);
-        alert("Error occurred");
+        document.getElementById("loading").style.display = "none";
+        document.getElementById("result").innerHTML = `
+            <h3 style="color:red;">Connection Error</h3>
+            <p>Unable to communicate with the Flask server.</p>
+        `;
     });
+
 });
 </script>
 

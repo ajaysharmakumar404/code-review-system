@@ -1,74 +1,142 @@
-# app.py
-
-from flask import Flask, request, jsonify
-from analyzer.metrics import CodeMetrics
-from analyzer.bugs import BugDetector
-from analyzer.smells import CodeSmells
-from analyzer.suggestions import generate_suggestions
-from analyzer.style import check_style
 from flask import Flask, request, jsonify, render_template
+from analyzer.analyzer_factory import AnalyzerFactory
+
 import os
+import ast
+import tempfile
 
 app = Flask(__name__, template_folder=os.path.join(os.getcwd(), "templates"))
 
-# -------------------------------
-# 🔹 Clean code (remove notebook commands)
-# -------------------------------
+
+# ---------------------------------------------------
+# Remove Jupyter notebook commands
+# ---------------------------------------------------
 def clean_code(code):
     invalid_prefixes = ("!", "%")
+
     lines = code.splitlines()
+
     clean_lines = [
-        line for line in lines
+        line
+        for line in lines
         if not line.strip().startswith(invalid_prefixes)
     ]
+
     return "\n".join(clean_lines)
 
-# -------------------------------
-# 🔹 API Endpoint
-# -------------------------------
+
+# ---------------------------------------------------
+# Home Page
+# ---------------------------------------------------
+@app.route("/")
+def home():
+    return render_template("index.html")
+
+
+# ---------------------------------------------------
+# Analyze API
+# ---------------------------------------------------
 @app.route("/analyze", methods=["POST"])
 def analyze():
+
     if "file" not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
 
-    file = request.files["file"]
-    path = "temp.py"
-    file.save(path)
+    uploaded_file = request.files["file"]
 
-    with open(path, "r") as f:
-        code = f.read()
+    if uploaded_file.filename == "":
+        return jsonify({"error": "No file selected"}), 400
 
-    code = clean_code(code)
+    # ------------------------------------------------
+    # Detect Programming Language
+    # ------------------------------------------------
+    filename = uploaded_file.filename.lower()
 
-    # Metrics
-    metrics = CodeMetrics(code)
-    report = {
-        "lines": metrics.line_count(),
-        "functions": metrics.function_count(),
-        "complexity": metrics.complexity(),
-        "tokens": metrics.token_count()
-    }
+    if filename.endswith(".py"):
+        language = "python"
 
-    # Analysis
-    bugs = BugDetector(code).detect()
-    smells = CodeSmells(code).detect()
-    suggestions = generate_suggestions(report, bugs, smells)
+    elif filename.endswith((".cpp", ".cc", ".cxx", ".hpp", ".h")):
+        language = "cpp"
 
-    # Style
-    style = check_style(path)
+    else:
+        return jsonify({
+            "error": "Unsupported File",
+            "message": "Only Python and C++ files are currently supported."
+        }), 400
 
-    return jsonify({
-        "report": report,
-        "bugs": bugs,
-        "smells": smells,
-        "suggestions": suggestions,
-        "style": style
-    })
+    # ------------------------------------------------
+    # Create Temporary File
+    # ------------------------------------------------
+    extension = os.path.splitext(filename)[1]
 
-@app.route("/")
-def home():
-    print("🔥 HOME ROUTE CALLED")
-    return render_template("index.html")
-# 🔹 Run server
+    temp = tempfile.NamedTemporaryFile(
+        delete=False,
+        suffix=extension
+    )
+
+    path = temp.name
+    temp.close()
+
+    uploaded_file.save(path)
+
+    try:
+
+        with open(path, "r", encoding="utf-8") as f:
+            code = f.read()
+
+        code = clean_code(code)
+
+        # ------------------------------------------------
+        # Python Syntax Check Only
+        # ------------------------------------------------
+        if language == "python":
+
+            try:
+                ast.parse(code)
+
+            except SyntaxError as e:
+
+                return jsonify({
+                    "error": "Syntax Error",
+                    "message": e.msg,
+                    "line": e.lineno,
+                    "offset": e.offset
+                }), 400
+
+        # ------------------------------------------------
+        # Get Appropriate Analyzer
+        # ------------------------------------------------
+        analyzer = AnalyzerFactory.get_analyzer(language)
+
+        result = analyzer.analyze(
+            code,
+            path
+        )
+
+        return jsonify({
+
+            "language": language,
+            **result
+
+        })
+
+    except Exception as e:
+        import traceback
+
+        print("\n========== ERROR ==========")
+        traceback.print_exc()
+        print("===========================\n")
+
+        raise
+
+    finally:
+
+        if os.path.exists(path):
+            os.remove(path)
+
+
+# ---------------------------------------------------
+# Run Server
+# ---------------------------------------------------
 if __name__ == "__main__":
     app.run(debug=True)

@@ -19,14 +19,14 @@ report = {
 bugs = BugDetector(code).detect()
 smells = CodeSmells(code).detect()
 
-print("\n📊 REPORT:")
+print("\nREPORT:")
 print(report)
 
-print("\n🐞 BUGS:")
+print("\nBUGS:")
 print(bugs)
 
-print("\n⚠️ SMELLS:")
+print("\nSMELLS:")
 print(smells)
 
-print("\n💡 SUGGESTIONS:")
+print("\nSUGGESTIONS:")
 print(generate_suggestions(report,bugs,smells))
